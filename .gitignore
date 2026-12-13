@@ -1,0 +1,58 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Testing & tool caches
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Model weights & checkpoints (never commit large binary weights)
+models/*
+!models/README.md
+*.pt
+*.pth
+*.onnx
+*.engine
+*.tflite
+*.weights
+
+# Temporary media, uploads, and inference outputs
+temp/
+tmp/
+uploads/
+outputs/
+runs/
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+
+# IDE & OS artifacts
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

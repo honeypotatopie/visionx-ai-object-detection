@@ -1,0 +1,10 @@
+# Recommended Python version: 3.12 - 3.14 (excluding 3.14.1; verified on Python 3.14.2).
+# Compatible major-version bounds aligned with verified binary wheels.
+
+ultralytics>=8.4.0,<9.0.0
+opencv-python>=5.0.0,<6.0.0
+numpy>=2.2.0,<3.0.0
+pandas>=3.0.0,<4.0.0
+streamlit>=1.55.0,<2.0.0
+plotly>=7.0.0,<8.0.0
+pytest>=9.0.0,<10.0.0
