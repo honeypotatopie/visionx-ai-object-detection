@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -12,6 +13,7 @@ import pytest
 from src.contracts import (
     DetectionResult,
     DetectorProtocol,
+    InferenceError,
     InvalidInputError,
     ModelLoadError,
     ProcessedFrame,
@@ -206,19 +208,246 @@ def test_object_detector_contract_and_no_fake_results(tmp_path: Path) -> None:
         )
 
     dummy_weights = tmp_path / "dummy.pt"
-    dummy_weights.write_bytes(b"")
-    placeholder_detector = ObjectDetector(model_path=dummy_weights)
-    with pytest.raises(NotImplementedError):
-        placeholder_detector.load_model()
+    dummy_weights.write_bytes(b"corrupt")
+    bad_detector = ObjectDetector(model_path=dummy_weights)
+    with pytest.raises(ModelLoadError):
+        bad_detector.load_model()
 
 
-def test_object_detector_rejects_invalid_thresholds() -> None:
-    """Out-of-range confidence or IoU thresholds raise InvalidInputError."""
+def test_object_detector_rejects_invalid_thresholds_and_device() -> None:
+    """Out-of-range thresholds or invalid device strings raise InvalidInputError."""
     with pytest.raises(InvalidInputError):
         ObjectDetector(conf_threshold=-0.1)
 
     with pytest.raises(InvalidInputError):
         ObjectDetector(iou_threshold=1.5)
+
+    with pytest.raises(InvalidInputError):
+        ObjectDetector(device="   ")
+
+
+class _FakeTensor:
+    """Minimal PyTorch-like tensor stub exposing detach/cpu/tolist."""
+
+    def __init__(self, data: Any) -> None:
+        self._data = data
+
+    def detach(self) -> _FakeTensor:
+        return self
+
+    def cpu(self) -> _FakeTensor:
+        return self
+
+    def tolist(self) -> Any:
+        return self._data
+
+
+def test_object_detector_load_model_reuses_instance_and_validates(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ObjectDetector loads once, reuses the model, and validates weights/names."""
+    weights = tmp_path / "yolo11n.pt"
+    weights.write_bytes(b"weights")
+
+    mock_yolo_instance = MagicMock()
+    mock_yolo_instance.names = ["person", "bicycle", "car"]
+    mock_yolo_cls = MagicMock(return_value=mock_yolo_instance)
+    monkeypatch.setattr("ultralytics.YOLO", mock_yolo_cls)
+
+    detector = ObjectDetector(model_path=weights, device="cpu")
+    detector.load_model()
+    assert detector.is_loaded is True
+    assert detector.get_class_names() == {0: "person", 1: "bicycle", 2: "car"}
+
+    # Mutating returned dict must not mutate internal mapping
+    names_copy = detector.get_class_names()
+    names_copy[0] = "mutated"
+    assert detector.get_class_names()[0] == "person"
+
+    # Subsequent load_model() calls must reuse the already loaded model
+    detector.load_model()
+    mock_yolo_cls.assert_called_once_with(str(weights))
+
+    # Directory path must be rejected before calling YOLO()
+    dir_detector = ObjectDetector(model_path=tmp_path)
+    with pytest.raises(ModelLoadError):
+        dir_detector.load_model()
+
+    # Model missing names raises ModelLoadError
+    bad_names_instance = MagicMock()
+    bad_names_instance.names = {}
+    monkeypatch.setattr("ultralytics.YOLO", MagicMock(return_value=bad_names_instance))
+    with pytest.raises(ModelLoadError):
+        ObjectDetector(model_path=weights).load_model()
+
+
+def test_object_detector_detect_with_mocked_yolo(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ObjectDetector runs mocked YOLO inference and returns validated DetectionResult."""
+    weights = tmp_path / "yolo11n.pt"
+    weights.write_bytes(b"weights")
+
+    boxes = SimpleNamespace(
+        xyxy=_FakeTensor([[-4.2, 5.6, 105.9, 60.4], [10.0, 12.0, 30.0, 40.0]]),
+        conf=_FakeTensor([0.951, 0.62]),
+        cls=_FakeTensor([0.0, 2.0]),
+    )
+    fake_result = SimpleNamespace(boxes=boxes, names={0: "person", 2: "car"})
+    mock_yolo_instance = MagicMock()
+    mock_yolo_instance.names = {0: "person", 2: "car"}
+    mock_yolo_instance.predict.return_value = [fake_result]
+    monkeypatch.setattr("ultralytics.YOLO", MagicMock(return_value=mock_yolo_instance))
+
+    detector = ObjectDetector(
+        model_path=weights,
+        device="cpu",
+        conf_threshold=0.25,
+        iou_threshold=0.5,
+    )
+    detector.load_model()
+
+    frame_bgr = np.zeros((48, 64, 3), dtype=np.uint8)
+    caller_source: SourceMetadata = {"source_type": "webcam", "source_name": "cam_0", "frame_index": 3}
+    result = detector.detect(frame_bgr, conf_threshold=0.4, source=caller_source)
+
+    # Verify predict kwargs and no mutation of caller_source
+    mock_yolo_instance.predict.assert_called_once()
+    call_kwargs = mock_yolo_instance.predict.call_args.kwargs
+    assert call_kwargs["source"] is frame_bgr
+    assert call_kwargs["conf"] == pytest.approx(0.4)
+    assert call_kwargs["iou"] == pytest.approx(0.5)
+    assert call_kwargs["device"] == "cpu"
+    assert call_kwargs["verbose"] is False
+    assert "frame_width" not in caller_source
+
+    validated = validate_detection_result(result)
+    assert validated["total_objects"] == 2
+    assert validated["inference_time"] >= 0.0
+    assert validated["source"] == {
+        "source_type": "webcam",
+        "source_name": "cam_0",
+        "frame_index": 3,
+        "frame_width": 64,
+        "frame_height": 48,
+    }
+    assert validated["detections"][0] == {
+        "class_id": 0,
+        "class_name": "person",
+        "confidence": pytest.approx(0.951),
+        "bbox": [0, 6, 64, 48],
+    }
+    assert validated["detections"][1] == {
+        "class_id": 2,
+        "class_name": "car",
+        "confidence": pytest.approx(0.62),
+        "bbox": [10, 12, 30, 40],
+    }
+
+
+def test_object_detector_detect_empty_detections(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Empty YOLO prediction outputs return valid zero-detection results cleanly."""
+    weights = tmp_path / "yolo11n.pt"
+    weights.write_bytes(b"weights")
+
+    mock_yolo_instance = MagicMock()
+    mock_yolo_instance.names = {0: "person"}
+    monkeypatch.setattr("ultralytics.YOLO", MagicMock(return_value=mock_yolo_instance))
+
+    detector = ObjectDetector(model_path=weights)
+    detector.load_model()
+    frame_bgr = np.zeros((32, 32, 3), dtype=np.uint8)
+
+    for empty_output in (
+        [],
+        [SimpleNamespace(boxes=None, names={0: "person"})],
+        [
+            SimpleNamespace(
+                boxes=SimpleNamespace(
+                    xyxy=np.empty((0, 4), dtype=np.float32),
+                    conf=np.empty((0,), dtype=np.float32),
+                    cls=np.empty((0,), dtype=np.float32),
+                ),
+                names={0: "person"},
+            )
+        ],
+    ):
+        mock_yolo_instance.predict.return_value = empty_output
+        result = detector.detect(frame_bgr)
+        assert result["detections"] == []
+        assert result["total_objects"] == 0
+        assert result["source"]["frame_width"] == 32
+        assert result["source"]["frame_height"] == 32
+
+
+def test_object_detector_detect_validates_bgr_frames_and_inference_errors(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ObjectDetector rejects invalid BGR frames and wraps malformed model outputs."""
+    weights = tmp_path / "yolo11n.pt"
+    weights.write_bytes(b"weights")
+
+    mock_yolo_instance = MagicMock()
+    mock_yolo_instance.names = {0: "person"}
+    monkeypatch.setattr("ultralytics.YOLO", MagicMock(return_value=mock_yolo_instance))
+
+    detector = ObjectDetector(model_path=weights)
+    detector.load_model()
+
+    for bad_frame in (
+        None,
+        [[[0, 0, 0]]],
+        np.zeros((16, 16), dtype=np.uint8),
+        np.zeros((16, 16, 4), dtype=np.uint8),
+        np.zeros((0, 16, 3), dtype=np.uint8),
+        np.zeros((16, 16, 3), dtype=np.float32),
+    ):
+        with pytest.raises(InvalidInputError):
+            detector.detect(bad_frame)
+
+    frame_bgr = np.zeros((32, 32, 3), dtype=np.uint8)
+
+    with pytest.raises(InvalidInputError):
+        detector.detect(frame_bgr, conf_threshold=1.2)
+
+    mock_yolo_instance.predict.side_effect = RuntimeError("CUDA OOM")
+    with pytest.raises(InferenceError):
+        detector.detect(frame_bgr)
+    mock_yolo_instance.predict.side_effect = None
+
+    # Out-of-range confidence from model -> InferenceError
+    mock_yolo_instance.predict.return_value = [
+        SimpleNamespace(
+            boxes=SimpleNamespace(
+                xyxy=[[1, 2, 10, 20]],
+                conf=[1.5],
+                cls=[0],
+            ),
+            names={0: "person"},
+        )
+    ]
+    with pytest.raises(InferenceError):
+        detector.detect(frame_bgr)
+
+    # Inverted bbox coordinates from model -> InferenceError
+    mock_yolo_instance.predict.return_value = [
+        SimpleNamespace(
+            boxes=SimpleNamespace(
+                xyxy=[[20, 2, 10, 20]],
+                conf=[0.9],
+                cls=[0],
+            ),
+            names={0: "person"},
+        )
+    ]
+    with pytest.raises(InferenceError):
+        detector.detect(frame_bgr)
 
 
 def test_rgb_bgr_conversion_and_image_validation() -> None:
@@ -287,8 +516,11 @@ def test_image_processor_with_mock_detector_and_color_spaces(tmp_path: Path) -> 
         processor.process_image(rgb_image, input_color_space="HSV", annotate=False)  # type: ignore[arg-type]
     with pytest.raises(InvalidInputError):
         processor.process_file(tmp_path / "missing.jpg")
-    with pytest.raises(NotImplementedError):
-        processor.process_image(rgb_image, annotate=True)
+
+    annotated_result = processor.process_image(rgb_image, annotate=True)
+    assert annotated_result.annotated_frame is not None
+    assert annotated_result.annotated_frame.shape == (24, 32, 3)
+    assert annotated_result.annotated_frame.dtype == np.uint8
 
 
 def test_video_processor_validates_parameters(tmp_path: Path) -> None:
@@ -314,7 +546,7 @@ def test_video_processor_validates_parameters(tmp_path: Path) -> None:
     with pytest.raises(InvalidInputError):
         list(processor.process_video(dummy_video, conf_threshold=1.5))
 
-    with pytest.raises(NotImplementedError):
+    with pytest.raises(StreamError):
         list(processor.process_video(dummy_video, frame_stride=2, max_frames=5, conf_threshold=0.5))
 
 
