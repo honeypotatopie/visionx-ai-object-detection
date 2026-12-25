@@ -1,0 +1,83 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Testing & tool caches
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.pem
+*.key
+*.pfx
+*.p12
+credentials.json
+service-account*.json
+
+# Model weights & checkpoints (never commit large binary weights)
+models/*
+!models/README.md
+*.pt
+*.pth
+*.onnx
+*.engine
+*.tflite
+*.weights
+
+# Temporary media, uploads, and inference outputs
+temp/
+tmp/
+uploads/
+outputs/
+runs/
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+*.y4m
+*.log
+*.tmp
+*.part
+*.crdownload
+
+# Local reference trees, archives and browser test artifacts
+/references/
+/artifacts/
+/test-results/
+/playwright-report/
+/browser-profile/
+/vx-browser-*/
+/visionx-qa-browser-*/
+/screenshots/
+/assets/screenshots/tmp/
+/assets/screenshots/*.tmp.*
+/assets/screenshots/review/
+/.agents/skills/anti-ui-slop-safe/
+
+# IDE & OS artifacts
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,18 @@
+[server]
+headless = true
+runOnSave = false
+
+[browser]
+gatherUsageStats = false
+
+[runner]
+# Keep Python's automatic GC. Avoid forcing a full collection on every fragment tick.
+postScriptGC = false
+
+[theme]
+base = "dark"
+primaryColor = "#4CD7F6"
+backgroundColor = "#0E1416"
+secondaryBackgroundColor = "#1B2122"
+textColor = "#DEE3E6"
+font = "sans serif"

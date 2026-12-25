@@ -1,0 +1,119 @@
+<style>
+.st-key-vx_preview { container-type: inline-size; width: 100%; }
+.st-key-vx_preview iframe[data-vx-sized] {
+    display: block; width: 100%; height: calc(56.25cqw + 58px) !important;
+}
+@container (max-width: 520px) {
+    .st-key-vx_preview iframe[data-vx-sized] { height: calc(56.25cqw + 108px) !important; }
+}
+@media (min-width: 760px) {
+    /* Share the native camera toolbar row, leaving its left buttons accessible. */
+    .stApp [data-testid="stLayoutWrapper"]:has(> .st-key-vx_controls) { height: 0; margin-bottom: -16px; }
+    .stApp .st-key-vx_controls {
+        margin: -82px 0 0 auto; width: fit-content; align-self: flex-end;
+        position: relative; z-index: 1; height: 52px;
+    }
+}
+@media (max-width: 759px) {
+    .stApp .st-key-vx_controls { flex-direction: column; align-items: stretch; }
+    .st-key-vx_controls :is(.stElementContainer, .stButton, button) { width: 100% !important; }
+}
+</style>
+<script>
+(() => {
+    // streamlit-webrtc 0.79 renders the video and native device controls in its own document.
+    // Install a stylesheet only in this same-origin component. Leave the media stream untouched.
+    function stylePreview(frame) {
+        const doc = frame.contentDocument;
+        if (!doc?.head || !doc.getElementById('root') || doc.getElementById('vx-camera-style')) return;
+        const style = doc.createElement('style');
+        style.id = 'vx-camera-style';
+        style.textContent = `
+            html { overflow: auto; }
+            #root { --toolbar: 58px; }
+            #root > div > div:has(+ div > button):has(> video, > .MuiPaper-root:not(.MuiAlert-root)) {
+                padding: 0;
+                height: calc(100vh - var(--toolbar));
+                background: #090F11;
+                border-radius: 16px;
+                outline: 1px solid #3D494C;
+                outline-offset: -1px;
+            }
+            #root > div > div:has(+ div > button) > .MuiPaper-root:not(.MuiAlert-root) {
+                height: 100%;
+                box-sizing: border-box;
+                border: 1px solid #3D494C;
+                border-radius: 16px;
+                background: #090F11;
+                color: #BCC9CD;
+                flex-direction: column;
+                gap: 12px;
+            }
+            #root > div > .MuiBox-root > .MuiPaper-root:has(> svg)::after {
+                content: "Start the camera to see live detections";
+                font: 500 14px system-ui, sans-serif;
+                text-align: center;
+            }
+            #root > div > div:has(> div > button):last-child {
+                padding-top: 12px;
+                display: flex;
+                gap: 8px;
+                justify-content: flex-start;
+            }
+            #root > div > div:last-child button {
+                height: 42px;
+                font-size: 13px;
+                font-family: "Instrument Sans", "Segoe UI", sans-serif;
+                box-shadow: none;
+                border-radius: 22px;
+                text-transform: none;
+                letter-spacing: normal;
+                font-weight: 600;
+                padding-inline: 16px;
+            }
+            #root > div > div:last-child button.MuiButton-containedPrimary:not(:disabled) {
+                color: #090F11;
+                background: #4CD7F6;
+            }
+            #root > div > div:last-child button.MuiButton-containedPrimary:hover { background: #78e2fa;
+            }
+            #root > div > div:last-child > button {
+                color: #DEE3E6;
+                background: #1B2122;
+                border: 1px solid #3D494C;
+            }
+            #root > div > div:last-child > button:hover { background: #252B2D; }
+            @media (max-width: 520px) {
+                #root { --toolbar: 108px; }
+                #root > div > div:has(> div > button):last-child {
+                    flex-direction: column;
+                    align-items: stretch;
+                }
+                #root > div > div:last-child button { width: 100%; }
+            }
+        `;
+        doc.head.append(style);
+        frame.dataset.vxSized = 'true';
+    }
+    function bindPreview() {
+        const frame = document.querySelector('.st-key-vx_preview iframe');
+        if (!frame) return false;
+        if (!frame.dataset.vxBound) {
+            frame.addEventListener('load', () => stylePreview(frame));
+            frame.dataset.vxBound = 'true';
+        }
+        stylePreview(frame);
+        return true;
+    }
+
+    // Streamlit can mount its lazy component after this HTML block.
+    if (!bindPreview()) {
+        const pending = new MutationObserver(() => {
+            if (bindPreview()) pending.disconnect();
+        });
+        pending.observe(document.querySelector('.st-key-vx_preview') || document.body,
+                        {childList: true, subtree: true});
+        setTimeout(() => pending.disconnect(), 10000);
+    }
+})();
+</script>
