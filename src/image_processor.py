@@ -91,9 +91,30 @@ def _color_for_class(class_id: int) -> tuple[int, int, int]:
     return _CLASS_BGR_PALETTE[class_id % len(_CLASS_BGR_PALETTE)]
 
 
+def place_label(
+    x1: int, y1: int, y2: int, box_w: int, box_h: int, width: int, height: int,
+    labels: list[tuple[int, int, int, int]],
+) -> tuple[int, int, int, int]:
+    """Reserve a label rectangle, trying nearby free rows before allowing overlap."""
+    left = max(0, min(x1, width - box_w - 1))
+    right = min(width - 1, left + box_w)
+    top = max(0, y1 - box_h)
+    for row in (y1 - box_h, y1, y1 - 2 * box_h, y2 - box_h, y2):
+        if 0 <= row < height - box_h and not any(
+            left < end and right > start and row < bottom and row + box_h > upper
+            for start, upper, end, bottom in labels
+        ):
+            top = row
+            break
+    rect = (left, top, right, min(height - 1, top + box_h))
+    labels.append(rect)
+    return rect
+
+
 def _draw_detection_box(
     canvas_bgr: NDArray[np.uint8],
     detection: DetectionItem,
+    labels: list[tuple[int, int, int, int]],
 ) -> None:
     """Draw a single bounding box and label onto ``canvas_bgr`` in-place."""
     height, width = int(canvas_bgr.shape[0]), int(canvas_bgr.shape[1])
@@ -116,15 +137,8 @@ def _draw_detection_box(
 
     pad = 3
     box_h = text_h + baseline + (2 * pad)
-    if y1 >= box_h:
-        bg_y1 = y1 - box_h
-        bg_y2 = y1
-    else:
-        bg_y1 = y1
-        bg_y2 = min(height - 1, y1 + box_h)
-
-    bg_x1 = x1
-    bg_x2 = min(width - 1, x1 + text_w + (2 * pad))
+    box_w = text_w + 2 * pad
+    bg_x1, bg_y1, bg_x2, bg_y2 = place_label(x1, y1, y2, box_w, box_h, width, height, labels)
     cv2.rectangle(canvas_bgr, (bg_x1, bg_y1), (bg_x2, bg_y2), color, -1)
 
     text_org_x = min(width - 1, bg_x1 + pad)
@@ -266,7 +280,8 @@ class ImageProcessor:
         validated_result = validate_detection_result(result)
 
         canvas_bgr = validated_bgr.copy()
+        labels: list[tuple[int, int, int, int]] = []
         for detection in validated_result["detections"]:
-            _draw_detection_box(canvas_bgr, detection)
+            _draw_detection_box(canvas_bgr, detection, labels)
 
         return bgr_to_rgb(canvas_bgr)

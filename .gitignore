@@ -28,6 +28,12 @@ htmlcov/
 .env.*
 !.env.example
 .streamlit/secrets.toml
+*.pem
+*.key
+*.pfx
+*.p12
+credentials.json
+service-account*.json
 
 # Model weights & checkpoints (never commit large binary weights)
 models/*
@@ -50,6 +56,25 @@ runs/
 *.mov
 *.mkv
 *.webm
+*.y4m
+*.log
+*.tmp
+*.part
+*.crdownload
+
+# Local reference trees, archives and browser test artifacts
+/references/
+/artifacts/
+/test-results/
+/playwright-report/
+/browser-profile/
+/vx-browser-*/
+/visionx-qa-browser-*/
+/screenshots/
+/assets/screenshots/tmp/
+/assets/screenshots/*.tmp.*
+/assets/screenshots/review/
+/.agents/skills/anti-ui-slop-safe/
 
 # IDE & OS artifacts
 .vscode/

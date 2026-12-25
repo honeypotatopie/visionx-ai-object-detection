@@ -11,7 +11,9 @@ Color-Space Convention:
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from copy import copy
 from pathlib import Path
+import threading
 import time
 from typing import TYPE_CHECKING, Any
 
@@ -165,7 +167,18 @@ class ObjectDetector(DetectorProtocol):
         self.conf_threshold: float = validate_confidence(conf_threshold, name="conf_threshold")
         self.iou_threshold: float = validate_confidence(iou_threshold, name="iou_threshold")
         self._model: Any = None
+        self.image_size = 640
+        self._predict_lock = threading.Lock()
         self._class_names: dict[int, str] = {}
+
+    def configured(self, *, iou_threshold: float, image_size: int) -> ObjectDetector:
+        """Share loaded weights and their lock, never mutable inference options."""
+        if image_size not in (320, 480, 640, 960):
+            raise InvalidInputError("Unsupported inference image size.")
+        view = copy(self)
+        view.iou_threshold = validate_confidence(iou_threshold, name="iou_threshold")
+        view.image_size = image_size
+        return view
 
     @property
     def is_loaded(self) -> bool:
@@ -204,6 +217,9 @@ class ObjectDetector(DetectorProtocol):
             raise ModelLoadError(
                 f"Loaded YOLO object from '{self.model_path}' does not expose a callable predict() method."
             )
+        task = getattr(model, "task", None)
+        if isinstance(task, str) and task != "detect":
+            raise ModelLoadError(f"Expected an object detection model, got task '{task}'.")
 
         class_names = _normalize_class_names(getattr(model, "names", None))
         self._model = model
@@ -215,6 +231,7 @@ class ObjectDetector(DetectorProtocol):
         *,
         conf_threshold: float | None = None,
         source: SourceMetadata | None = None,
+        timings: dict[str, float] | None = None,
     ) -> DetectionResult:
         """Run object detection on a single **BGR** ``uint8`` frame.
 
@@ -222,6 +239,7 @@ class ObjectDetector(DetectorProtocol):
             frame: Input BGR ``uint8`` image/frame array of shape ``(height, width, 3)``.
             conf_threshold: Optional per-call confidence threshold override in ``[0.0, 1.0]``.
             source: Optional source metadata attached to the returned result.
+            timings: Optional caller-owned stage timings in ms from Ultralytics Results.speed.
 
         Raises:
             InvalidInputError: If ``frame``, ``conf_threshold``, or ``source`` is invalid.
@@ -247,20 +265,30 @@ class ObjectDetector(DetectorProtocol):
             "source": validated_frame,
             "conf": effective_conf,
             "iou": self.iou_threshold,
+            "imgsz": self.image_size,
+            "save": False,
             "verbose": False,
         }
         if self.device is not None:
             predict_kwargs["device"] = self.device
 
-        start_time = time.perf_counter()
         try:
-            raw_results = self._model.predict(**predict_kwargs)
+            with self._predict_lock:
+                start_time = time.perf_counter()
+                raw_results = self._model.predict(**predict_kwargs)
+                inference_time = time.perf_counter() - start_time
         except VisionXError:
             raise
         except Exception as exc:
             raise InferenceError(f"YOLO inference failed: {exc}") from exc
-        inference_time = max(0.0, time.perf_counter() - start_time)
 
+        if timings is not None and raw_results:
+            speed = getattr(raw_results[0], "speed", None)
+            if isinstance(speed, Mapping):
+                for key in ("preprocess", "inference", "postprocess"):
+                    value = speed.get(key)
+                    if isinstance(value, (int, float)) and np.isfinite(value) and value >= 0:
+                        timings[f"yolo_{key}"] = float(value)
         detections = self._extract_detections(
             raw_results,
             frame_width=frame_width,

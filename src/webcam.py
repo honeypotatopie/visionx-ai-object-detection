@@ -13,12 +13,12 @@ Color-Space Convention:
 from __future__ import annotations
 
 from collections.abc import Iterator
-import math
 from types import TracebackType
 from typing import Any
 
 import cv2
 
+from src.capture import capture_fps
 from src.contracts import (
     DetectorProtocol,
     InvalidInputError,
@@ -29,20 +29,6 @@ from src.contracts import (
     validate_confidence,
 )
 from src.image_processor import ImageProcessor, validate_image_array
-
-
-def _parse_camera_fps(capture: Any) -> float | None:
-    """Extract a valid positive FPS from an OpenCV camera handle, or ``None``."""
-    try:
-        raw_fps = capture.get(cv2.CAP_PROP_FPS)
-    except Exception:
-        return None
-    if isinstance(raw_fps, bool) or not isinstance(raw_fps, (int, float)):
-        return None
-    fps = float(raw_fps)
-    if math.isnan(fps) or math.isinf(fps) or fps <= 0.0:
-        return None
-    return fps
 
 
 class WebcamStreamProcessor:
@@ -120,7 +106,7 @@ class WebcamStreamProcessor:
 
         self._capture = capture
         self._frame_index = 0
-        self._fps = _parse_camera_fps(capture)
+        self._fps = capture_fps(capture)
 
     def close(self) -> None:
         """Release any active webcam capture resources and reset stream state."""

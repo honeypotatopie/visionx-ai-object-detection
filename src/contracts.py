@@ -20,7 +20,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Any, Literal, Protocol, TypedDict, runtime_checkable
+from typing import TYPE_CHECKING, Any, Literal, NotRequired, Protocol, TypedDict, runtime_checkable
 
 if TYPE_CHECKING:
     import numpy as np
@@ -73,12 +73,14 @@ class DetectionItem(TypedDict):
         confidence: Confidence score normalized in ``[0.0, 1.0]``.
         bbox: Bounding box coordinates ``[x1, y1, x2, y2]`` in pixel units,
             with ``0 <= x1 <= x2`` and ``0 <= y1 <= y2``.
+        track_id: Optional positive ID, scoped to one tracked stream.
     """
 
     class_id: int
     class_name: str
     confidence: float
     bbox: list[int]
+    track_id: NotRequired[int]
 
 
 class SourceMetadata(TypedDict, total=False):
@@ -276,12 +278,18 @@ def validate_detection_item(item: Mapping[str, Any]) -> DetectionItem:
             f"bbox coordinates must satisfy 0 <= x1 <= x2 and 0 <= y1 <= y2, got {bbox!r}."
         )
 
-    return {
+    validated: DetectionItem = {
         "class_id": class_id,
         "class_name": class_name.strip(),
         "confidence": confidence,
         "bbox": bbox,
     }
+    if "track_id" in item:
+        track_id = item["track_id"]
+        if isinstance(track_id, bool) or not isinstance(track_id, int) or track_id < 1:
+            raise InvalidInputError("track_id must be a positive integer.")
+        validated["track_id"] = track_id
+    return validated
 
 
 def validate_detection_result(payload: Mapping[str, Any]) -> DetectionResult:

@@ -23,6 +23,7 @@ DETECTION_COLUMNS: tuple[str, ...] = (
     "source_type",
     "source_name",
     "frame_index",
+    "track_id",
     "class_id",
     "class_name",
     "confidence",
@@ -100,6 +101,7 @@ def detections_to_dataframe(
                     "source_type": source.get("source_type"),
                     "source_name": source.get("source_name"),
                     "frame_index": source.get("frame_index"),
+                    "track_id": det.get("track_id"),
                     "class_id": det["class_id"],
                     "class_name": det["class_name"],
                     "confidence": det["confidence"],
@@ -113,7 +115,7 @@ def detections_to_dataframe(
 
     if not rows:
         return pd.DataFrame(columns=list(DETECTION_COLUMNS))
-    return pd.DataFrame(rows, columns=list(DETECTION_COLUMNS))
+    return pd.DataFrame(rows, columns=list(DETECTION_COLUMNS)).astype({"track_id": "Int64"})
 
 
 def compute_summary_metrics(

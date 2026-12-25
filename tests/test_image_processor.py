@@ -272,3 +272,14 @@ def test_invalid_inputs_and_detector_errors_propagate() -> None:
     failing_proc = ImageProcessor(_StubDetector(error=InferenceError("inference crashed")))
     with pytest.raises(InferenceError):
         failing_proc.process_image(valid_img)
+
+
+def test_neighboring_box_labels_fit_without_overlap():
+    from src.image_processor import place_label
+
+    labels = []
+    first = place_label(140, 45, 115, 80, 20, 220, 160, labels)
+    second = place_label(180, 45, 115, 80, 20, 220, 160, labels)
+    assert first[3] <= second[1]
+    assert all(0 <= left < right < 220 and 0 <= top < bottom < 160
+               for left, top, right, bottom in labels)

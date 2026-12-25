@@ -13,106 +13,83 @@ Run with:
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
+import sys
 
 import streamlit as st
+from streamlit.delta_generator import DeltaGenerator
 
 # Ensure repository root is importable when running `streamlit run app/main.py`.
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.analytics import (  # noqa: E402
-    build_class_distribution_chart,
-    compute_summary_metrics,
-    detections_to_dataframe,
+from app.components.security import list_available_models  # noqa: E402
+from app.components.controls import render_settings  # noqa: E402
+from app.components.state import (  # noqa: E402
+    clear_detection_history, get_detection_history, init_session_state, stop_live_processor,
 )
-from src.detector import ObjectDetector  # noqa: E402
+from app.components.theme import inject_custom_css, render_brand, render_nav_status  # noqa: E402
+
+PAGES_DIR = Path(__file__).resolve().parent / "pages"
 
 
-def render_sidebar() -> dict[str, object]:
-    """Render sidebar controls and return current UI configuration."""
-    st.sidebar.header("VisionX AI Configuration")
-    source_mode = st.sidebar.selectbox(
-        "Input Source",
-        options=("Image", "Video", "Webcam"),
-        index=0,
-    )
-    model_path = st.sidebar.text_input(
-        "Model Weights Path",
-        value="models/yolo11n.pt",
-        help="Local YOLO weights file inside models/ (not auto-downloaded during setup).",
-    )
-    conf_threshold = st.sidebar.slider(
-        "Confidence Threshold",
-        min_value=0.0,
-        max_value=1.0,
-        value=0.25,
-        step=0.05,
-    )
-    return {
-        "source_mode": source_mode,
-        "model_path": model_path,
-        "conf_threshold": conf_threshold,
-    }
+def _settings_drawer() -> tuple[DeltaGenerator, DeltaGenerator]:
+    """Reserve session indicators for results generated later in this run."""
+    with st.sidebar:
+        st.subheader("Model & Inference")
+        render_settings(list_available_models())
+        st.divider()
+        st.subheader("Session activity")
+        activity = st.empty()
+        reset = st.empty()
+    return activity, reset
 
 
 def main() -> None:
-    """Render the initial VisionX AI foundation dashboard."""
     st.set_page_config(
-        page_title="VisionX AI — Object Detection & Analytics",
-        page_icon="🎯",
-        layout="wide",
+        page_title="VisionX AI — Object Detection & Analytics", layout="wide",
+        initial_sidebar_state="collapsed",
     )
-
-    config = render_sidebar()
-
-    st.title("VisionX AI — Real-Time Object Detection & Analytics")
-    st.caption("Project foundation initialized. Ready for Computer Vision & Dashboard feature branches.")
-
-    detector = ObjectDetector(
-        model_path=str(config["model_path"]),
-        conf_threshold=float(config["conf_threshold"]),
+    init_session_state()
+    inject_custom_css()
+    routes = (
+        ("home", "Home", "home", "home"),
+        ("image", "Image", "image_detection", "image-detection"),
+        ("video", "Video", "video_detection", "video-detection"),
+        ("webcam", "Live Webcam", "webcam_detection", "live-webcam"),
+        ("analytics", "Analytics", "analytics", "analytics"),
     )
+    pages = {
+        key: st.Page(str(PAGES_DIR / f"{file}.py"), title=title, url_path=url, default=key == "home")
+        for key, title, file, url in routes
+    }
+    st.session_state["visionx_pages"] = pages
+    active = st.navigation(list(pages.values()), position="hidden")
+    webcam = active.url_path == pages["webcam"].url_path
+    if not webcam:
+        stop_live_processor()
+        activity, reset = _settings_drawer()
 
-    st.info(
-        f"Selected source: **{config['source_mode']}** | "
-        f"Model path: `{detector.model_path}` | "
-        f"Model loaded: `{detector.is_loaded}` (inference awaiting Developer A integration)."
-    )
+    with st.container(key="vx_nav", horizontal=True, vertical_alignment="center", gap="small"):
+        render_brand()
+        with st.container(key="vx_links", horizontal=True, width="content", gap=None):
+            for page in pages.values():
+                if page.url_path == active.url_path:
+                    st.markdown(f'<span class="vx-current" aria-current="page">{page.title}</span>',
+                                unsafe_allow_html=True, width="content")
+                else:
+                    st.page_link(page, label=page.title, width="content")
+        status = st.empty()
 
-    empty_metrics = compute_summary_metrics([])
-    col1, col2, col3, col4 = st.columns(4)
-    col1.metric("Frames Processed", empty_metrics["total_frames"])
-    col2.metric("Total Detections", empty_metrics["total_detections"])
-    col3.metric("Unique Classes", empty_metrics["unique_classes"])
-    col4.metric("Avg Confidence", "—")
-
-    df = detections_to_dataframe([])
-    st.plotly_chart(build_class_distribution_chart(df), width="stretch")
-
-    with st.expander("Shared Detection Contract (src/contracts.py)"):
-        st.json(
-            {
-                "detections": [
-                    {
-                        "class_id": 0,
-                        "class_name": "person",
-                        "confidence": 0.95,
-                        "bbox": [100, 120, 250, 400],
-                    }
-                ],
-                "total_objects": 1,
-                "inference_time": 0.025,
-                "timestamp": "2026-01-01T00:00:00+00:00",
-                "source": {
-                    "source_type": "image",
-                    "source_name": "sample.jpg",
-                    "frame_index": None,
-                },
-            }
-        )
+    active.run()
+    render_nav_status(status, webcam)
+    if not webcam:
+        history = get_detection_history()
+        detections = sum(frame["total_objects"] for frame in history)
+        activity.caption(f"**{len(history)}** frame(s) · **{detections}** object(s)")
+        if history:
+            reset.button("Reset Session Data", on_click=clear_detection_history, width="stretch")
 
 
 if __name__ == "__main__":
