@@ -1,6 +1,7 @@
 # Tested on Windows with CPython 3.14.2. Avoid 3.14.1 with torchvision 0.29.2.
 
 ultralytics>=8.4.236,<9.0.0
+huggingface-hub>=1.33.0,<2
 torch>=2.0,<3
 opencv-python>=5.0.0,<6.0.0
 pillow>=9.2,<14

@@ -3,9 +3,8 @@
 Ownership: Developer B (Application and Analytics).
 
 Input handling:
-    - Model selection is restricted exclusively to operator-provided local weight files
-      directly inside ``models/`` (no free-form user paths, no path traversal,
-      no symlinks escaping ``models/``, and no automatic downloads).
+    - Local files stay inside ``models/``. The only external checkpoint is
+      pinned and independently verified before it reaches the detector.
     - Model initialization uses ``threading.Lock`` together with
       ``@st.cache_resource`` so concurrent Streamlit sessions do not race while
       loading weights.
@@ -17,7 +16,7 @@ Input handling:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import io
 import logging
 import math
@@ -32,6 +31,7 @@ import pandas as pd
 from PIL import Image, ImageOps
 import streamlit as st
 
+from app.components import cloud_model
 from src.capture import capture_fps
 from src.contracts import InvalidInputError, ModelLoadError, StreamError
 from src.detector import ObjectDetector
@@ -54,7 +54,7 @@ MAX_VIDEO_DURATION_SEC: float = 120.0
 MAX_PROCESSED_FRAMES_CAP: int = 300
 
 _MODEL_LOAD_LOCK = threading.Lock()
-# Ultralytics reads these flags at import time. Dashboard inputs are local only.
+# Ultralytics always receives a local file, including verified Hub snapshots.
 os.environ["YOLO_AUTOINSTALL"] = "False"
 os.environ["YOLO_OFFLINE"] = "True"
 os.environ["ULTRALYTICS_SAFE_LOAD"] = "True"
@@ -74,7 +74,9 @@ class VideoMetadataInfo:
 def report_processing_error(operation: str, exc: Exception) -> None:
     """Show actionable feedback without exposing server paths or library exception text."""
     logging.getLogger(__name__).warning("%s failed (%s)", operation, type(exc).__name__)
-    if isinstance(exc, ModelLoadError):
+    if isinstance(exc, cloud_model.CloudModelError):
+        reason = str(exc)
+    elif isinstance(exc, ModelLoadError):
         reason = "Check the selected local weights and model runtime."
     elif isinstance(exc, StreamError):
         reason = "Check the media format, codec or camera availability."
@@ -175,13 +177,58 @@ def resolve_trusted_model_path(
     return candidate
 
 
-@st.cache_resource(show_spinner=False)
-def _load_cached_detector(resolved_model_path: str) -> ObjectDetector:
-    """Load and cache one :class:`ObjectDetector` per trusted resolved model path."""
+def _initialize_detector(path: Path) -> ObjectDetector:
     with _MODEL_LOAD_LOCK:
-        detector = ObjectDetector(model_path=Path(resolved_model_path), device=None)
+        detector = ObjectDetector(model_path=path, device=None)
         detector.load_model()
         return detector
+
+
+@st.cache_resource(show_spinner=False)
+def _load_cached_detector(resolved_model_path: str) -> ObjectDetector:
+    """Load and cache one detector per trusted local path."""
+    return _initialize_detector(Path(resolved_model_path))
+
+
+@dataclass
+class _CloudResource:
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    detector: ObjectDetector | None = None
+
+
+@st.cache_resource(show_spinner=False)
+def _cloud_resource(pin: cloud_model.ModelPin) -> _CloudResource:
+    """Key only on public pins. Keep Streamlit progress messages outside cached code."""
+    return _CloudResource()
+
+
+def cloud_model_ready() -> bool:
+    return _cloud_resource(cloud_model.PIN).detector is not None
+
+
+def get_cloud_detector() -> ObjectDetector:
+    """Run on the UI thread. Never pass credentials or callbacks into the worker."""
+    issue = cloud_model.configuration_issue()
+    if issue:
+        raise cloud_model.CloudModelError(issue)
+    resource = _cloud_resource(cloud_model.PIN)
+    with resource.lock:
+        if resource.detector is None:
+            status = st.empty()
+            try:
+                path = cloud_model.download_verified(status.info)
+                status.info("Loading YOLO11n")
+                resource.detector = _initialize_detector(path)
+            except cloud_model.CloudModelError:
+                status.empty()
+                raise
+            except Exception:
+                status.empty()
+                raise cloud_model.CloudModelError(
+                    "Cannot load YOLO11n. Check for a corrupted or unsupported checkpoint and runtime."
+                ) from None
+            status.success("Model Ready")
+        return resource.detector
 
 
 def get_cached_detector(
@@ -201,7 +248,7 @@ def get_cached_detector(
 
 def get_dashboard_detector(name: str) -> ObjectDetector:
     """Apply the current inference settings on the UI thread without changing the cached detector."""
-    detector = get_cached_detector(name)
+    detector = get_cloud_detector() if name == cloud_model.CLOUD_MODEL else get_cached_detector(name)
     iou = st.session_state.get("visionx_iou", 0.45)
     size = st.session_state.get("visionx_imgsz", 640)
     if (iou, size) == (0.45, 640):

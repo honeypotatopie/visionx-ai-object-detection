@@ -10,6 +10,7 @@ import streamlit as st
 
 from app.components.controls import render_settings
 from app.components.live_dashboard import render_browser_stream
+from app.components.cloud_model import NO_MODEL
 from app.components.security import (
     list_available_models,
     decode_uploaded_image,
@@ -197,7 +198,7 @@ def render() -> None:
         stop_live_processor()
         model.markdown("**Model & Inference**")
         heading.title("Live Webcam Detection")
-        left.warning("Select local weights to enable camera detection.")
+        left.warning(NO_MODEL)
         return
     conf_threshold = float(st.session_state["visionx_conf_threshold"])
     heading.markdown(

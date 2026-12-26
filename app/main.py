@@ -13,11 +13,15 @@ Run with:
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import sys
 
-import streamlit as st
-from streamlit.delta_generator import DeltaGenerator
+# The Hub snapshots transport settings on first import, including indirect imports.
+os.environ["HF_HUB_DISABLE_XET"] = "1"
+
+import streamlit as st  # noqa: E402
+from streamlit.delta_generator import DeltaGenerator  # noqa: E402
 
 # Ensure repository root is importable when running `streamlit run app/main.py`.
 PROJECT_ROOT = Path(__file__).resolve().parent.parent

@@ -148,7 +148,10 @@ class LiveDetectionVideoProcessor(VideoProcessorBase):
                     self.registry.record_inference(self._generation, bgr, detections, result, started, timings)
                 return output
             except ModelLoadError:
-                self.registry.failure(self._generation, "Cannot load this model. Stop and select valid local weights.")
+                self.registry.failure(
+                    self._generation,
+                    "Model preparation failed. Stop the camera, check the selected model and try again.",
+                )
                 self._detector = None
             except Exception as exc:
                 self.registry.failure(self._generation, f"Frame processing failed ({type(exc).__name__}). Retrying.")
