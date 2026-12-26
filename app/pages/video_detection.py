@@ -11,6 +11,7 @@ from time import perf_counter
 import cv2
 import streamlit as st
 
+from app.components.cloud_model import NO_MODEL
 from app.components.security import (
     ALLOWED_VIDEO_EXTENSIONS,
     MAX_PROCESSED_FRAMES_CAP,
@@ -59,10 +60,7 @@ def render() -> None:
     conf_threshold = float(st.session_state.get("visionx_conf_threshold", 0.25))
 
     if not selected_model:
-        st.warning(
-            "No trusted model weights found in `models/`. Place a local `.pt` or `.onnx` weight file "
-            "inside `models/` before running detection."
-        )
+        st.warning(NO_MODEL)
         return
 
     uploaded_video = st.file_uploader(

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import streamlit as st
 
+from app.components.cloud_model import CLOUD_MODEL
 from app.components.security import list_available_models
 from app.components.state import get_detection_history
 from app.components.theme import (
@@ -30,10 +31,9 @@ def render() -> None:
     """Render the VisionX AI Dashboard Home page."""
     selected_model = st.session_state.get("visionx_selected_model")
     conf_threshold = float(st.session_state.get("visionx_conf_threshold", 0.25))
-    available_models = list_available_models()
-
-    status = (f"{len(available_models)} local model{'s' if len(available_models) != 1 else ''} · "
-              f"Confidence ≥ {conf_threshold:.2f}") if selected_model else "No local weights"
+    count = len(list_available_models())
+    source = CLOUD_MODEL if selected_model == CLOUD_MODEL else f"{count} local model{'s' if count != 1 else ''}"
+    status = f"{source} · Confidence ≥ {conf_threshold:.2f}" if selected_model else "No model configured"
     render_page_header(
         "Welcome to VisionX AI",
         "Monitor a live camera or inspect saved media. Review detections across this session.",
@@ -103,11 +103,13 @@ def render() -> None:
                     hide_index=True,
                 )
 
-    with st.expander("Local processing and data handling"):
+    with st.expander("Server processing and data handling"):
         st.markdown(
-            "- **Trusted models only:** Selection is restricted to local weight files inside `models/` "
-            "(no free-form paths, no symlinks escaping `models/`, and no automatic weight downloads).\n"
-            "- **Thread-safe caching:** Model weights load once inside a `threading.Lock` via `@st.cache_resource`.\n"
+            "- **Server inference:** The Streamlit host processes uploads and camera frames. "
+            "Hugging Face supplies only the private checkpoint.\n"
+            "- **Trusted models only:** Choose weights inside `models/` or the configured private "
+            "YOLO11n checkpoint. Cloud weights are verified against the pinned SHA-256 before loading.\n"
+            "- **Thread-safe caching:** Shared detectors serialize predictions. Each live stream owns its tracker.\n"
             "- **Color-space contract:** `ObjectDetector`, `VideoProcessor`, and `WebcamStreamProcessor` operate in "
             "**BGR `uint8`**; `ImageProcessor.process_image()` defaults to **RGB** and `ProcessedFrame.annotated_frame` "
             "is always **RGB `uint8`** for direct `st.image()` rendering.\n"

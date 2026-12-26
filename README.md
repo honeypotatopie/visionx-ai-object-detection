@@ -117,7 +117,11 @@ On macOS or Linux, activate with `source .venv/bin/activate`. Binary package ava
 
 ## Model Weights Setup
 
-Obtain the YOLO11n detection checkpoint separately from [Ultralytics](https://docs.ultralytics.com/models/yolo11/) and follow the [model setup and checksum guide](models/README.md). The dashboard loads local weights from `models/yolo11n.pt` without automatically downloading them. The repository excludes weights. Keep them out of Git.
+For local use, obtain the YOLO11n detection checkpoint separately from [Ultralytics](https://docs.ultralytics.com/models/yolo11/) and follow the [model setup and checksum guide](models/README.md). Local inference reads `models/yolo11n.pt` without requiring cloud credentials or downloading weights. Keep the checkpoint out of Git.
+
+### Hugging Face Private Model Setup
+
+For Streamlit Community Cloud, follow the [private repository and Secrets guide](models/README.md#hugging-face-private-model-setup). The app offers **yolo11n.pt (Hugging Face private)** when the settings match the approved pin. Home checks configuration only. The first inference request or **Load YOLO11n** on Live Webcam retrieves the pinned checkpoint and checks its SHA-256 before loading. The physical webcam results below were recorded locally. Validate cloud inference and WebRTC separately after deployment.
 
 ## Running the Application
 
@@ -147,7 +151,7 @@ Local use requires no environment file. For remote cameras use HTTPS and configu
 python -m pytest -q -ra
 ```
 
-The suite covers contracts, media processing, analytics, dashboard actions, tracking and WebRTC callbacks. Real inference tests require local weights and the Ultralytics sample photo. Check skip reasons. A separate browser run exercises camera negotiation and the returned video.
+The suite covers contracts, media processing, analytics, dashboard actions, tracking and WebRTC callbacks. Private Hub tests use simulated downloads and require no credentials. Real inference tests require local weights and the Ultralytics sample photo. Check skip reasons. A separate browser run exercises camera negotiation and the returned video.
 
 ## Performance Benchmark
 

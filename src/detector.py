@@ -272,28 +272,36 @@ class ObjectDetector(DetectorProtocol):
         if self.device is not None:
             predict_kwargs["device"] = self.device
 
-        try:
-            with self._predict_lock:
+        with self._predict_lock:
+            try:
                 start_time = time.perf_counter()
                 raw_results = self._model.predict(**predict_kwargs)
                 inference_time = time.perf_counter() - start_time
-        except VisionXError:
-            raise
-        except Exception as exc:
-            raise InferenceError(f"YOLO inference failed: {exc}") from exc
 
-        if timings is not None and raw_results:
-            speed = getattr(raw_results[0], "speed", None)
-            if isinstance(speed, Mapping):
-                for key in ("preprocess", "inference", "postprocess"):
-                    value = speed.get(key)
-                    if isinstance(value, (int, float)) and np.isfinite(value) and value >= 0:
-                        timings[f"yolo_{key}"] = float(value)
-        detections = self._extract_detections(
-            raw_results,
-            frame_width=frame_width,
-            frame_height=frame_height,
-        )
+                if timings is not None and raw_results:
+                    speed = getattr(raw_results[0], "speed", None)
+                    if isinstance(speed, Mapping):
+                        for key in ("preprocess", "inference", "postprocess"):
+                            value = speed.get(key)
+                            if isinstance(value, (int, float)) and np.isfinite(value) and value >= 0:
+                                timings[f"yolo_{key}"] = float(value)
+                detections = self._extract_detections(
+                    raw_results,
+                    frame_width=frame_width,
+                    frame_height=frame_height,
+                )
+            except VisionXError:
+                raise
+            except Exception as exc:
+                raise InferenceError(f"YOLO inference failed: {exc}") from exc
+            finally:
+                # Ultralytics 8.4.236 rebuilds these per call. The NumPy loader
+                # also owns images via dataset.im0. Detach, never mutate Results
+                # or input arrays used by callers for annotation and tracking.
+                predictor = getattr(self._model, "predictor", None)
+                for field in ("results", "batch", "dataset", "plotted_img"):
+                    if getattr(predictor, field, None) is not None:
+                        setattr(predictor, field, None)
 
         resolved_source: SourceMetadata = dict(validated_source)  # type: ignore[assignment]
         resolved_source.setdefault("frame_width", frame_width)

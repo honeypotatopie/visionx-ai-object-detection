@@ -6,6 +6,7 @@ import json
 
 import streamlit as st
 
+from app.components.cloud_model import NO_MODEL
 from app.components.security import (
     ALLOWED_IMAGE_EXTENSIONS,
     MAX_IMAGE_BYTES,
@@ -43,10 +44,7 @@ def render() -> None:
     conf_threshold = float(st.session_state.get("visionx_conf_threshold", 0.25))
 
     if not selected_model:
-        st.warning(
-            "No trusted model weights found in `models/`. Place a local `.pt` or `.onnx` weight file "
-            "inside `models/` before running detection (automatic downloads are disabled)."
-        )
+        st.warning(NO_MODEL)
         return
 
     uploaded_file = st.file_uploader(

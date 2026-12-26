@@ -14,7 +14,10 @@ import plotly.graph_objects as go
 import streamlit as st
 from streamlit_webrtc import RTCConfiguration, WebRtcMode, webrtc_streamer
 
-from app.components.security import resolve_trusted_model_path
+from app.components.cloud_model import CLOUD_MODEL, CloudModelError
+from app.components.security import (
+    cloud_model_ready, get_cloud_detector, report_processing_error, resolve_trusted_model_path,
+)
 from app.components.state import (
     clear_detection_history, get_live_registry, stop_live_processor, sync_live_history,
 )
@@ -36,10 +39,11 @@ def _camera_state_changed() -> None:
 
 
 def _new_processor(
-    path: Path, registry: ObjectRegistry, config: LiveConfig, track_threshold: float, tracking: bool,
+    source: Path | ObjectDetector, registry: ObjectRegistry, config: LiveConfig, track_threshold: float, tracking: bool,
 ) -> LiveDetectionVideoProcessor:
-    # Construct lazily in the worker. No session object, global predictor or frame cache is shared.
-    tracker = TrackedObjectDetector(ObjectDetector(path), track_threshold=track_threshold, tracking_enabled=tracking)
+    # Only the verified cloud predictor and its lock can be shared across streams.
+    detector = ObjectDetector(source) if isinstance(source, Path) else source
+    tracker = TrackedObjectDetector(detector, track_threshold=track_threshold, tracking_enabled=tracking)
     return LiveDetectionVideoProcessor(tracker, registry, config, warm_up=True)
 
 
@@ -121,6 +125,7 @@ class LivePanels:
     model: Any
     readings: Any
     tracking: bool
+    cloud: bool
 
 
 def _tile(label: str, value: str | int, color: str = "") -> str:
@@ -163,6 +168,8 @@ def _render_metrics(registry: ObjectRegistry, connecting: bool, panels: LivePane
         status = "Loaded", "success"
     elif connecting or s.status == "connecting":
         status = "Loading", "warning"
+    elif panels.cloud and cloud_model_ready():
+        status = "Model Ready", "success"
     else:
         status = "On start", "text_secondary"
     panels.model.markdown(
@@ -262,12 +269,19 @@ def render_browser_stream(model_name: str, confidence: float, left, analytics, s
             st.caption("Tracking is off. Detection continues without IDs, crops or tracking events.")
         st.button("Reset Session Data", on_click=clear_detection_history, width="stretch",
                   help="Clear results from all sources, including the live session.", key="vx_clear_all")
-    panels = LivePanels(analytics, model, readings, tracking)
+    panels = LivePanels(analytics, model, readings, tracking, model_name == CLOUD_MODEL)
     config = LiveConfig(confidence, st.session_state.get("visionx_iou", 0.45),
                         st.session_state.get("visionx_imgsz", 640), skip)
     try:
-        path = resolve_trusted_model_path(model_name)
         with preview:
+            if model_name == CLOUD_MODEL:
+                if not cloud_model_ready() and not st.button("Load YOLO11n", type="primary"):
+                    model.markdown("**Model & Inference**")
+                    st.info("Load the private model before starting the camera.")
+                    return
+                source = get_cloud_detector()
+            else:
+                source = resolve_trusted_model_path(model_name)
             ctx = webrtc_streamer(
                 key="visionx_browser_stream", mode=WebRtcMode.SENDRECV,
                 rtc_configuration=_rtc_configuration(),
@@ -275,7 +289,7 @@ def render_browser_stream(model_name: str, confidence: float, left, analytics, s
                     "width": {"ideal": 640, "max": 1280}, "height": {"ideal": 480, "max": 960},
                     "frameRate": {"ideal": REQUESTED_CAMERA_FPS, "max": REQUESTED_CAMERA_FPS},
                 }},
-                video_processor_factory=partial(_new_processor, path, registry, config, track_threshold, tracking),
+                video_processor_factory=partial(_new_processor, source, registry, config, track_threshold, tracking),
                 on_change=_camera_state_changed,
                 async_processing=True, sendback_audio=False, media_toggle_controls=False,
                 video_html_attrs={
@@ -289,10 +303,16 @@ def render_browser_stream(model_name: str, confidence: float, left, analytics, s
                 translations={"start": "Start Camera", "stop": "Stop Camera",
                               "device_access_denied": "Camera permission denied. Allow camera access and try again."},
             )
+    except CloudModelError as exc:
+        stop_live_processor()
+        model.markdown("**Model & Inference**")
+        with preview:
+            report_processing_error("Camera setup", exc)
+        return
     except Exception as exc:
         stop_live_processor()
         _render_metrics(registry, False, panels)
-        st.error(f"Camera setup failed ({type(exc).__name__}). Check local weights, HTTPS and ICE configuration.")
+        st.error(f"Camera setup failed ({type(exc).__name__}). Check model weights, HTTPS and ICE configuration.")
         if st.button("Retry camera connection"):
             st.rerun()
         return

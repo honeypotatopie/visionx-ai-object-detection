@@ -9,7 +9,8 @@ flowchart LR
     Media --> Shared[Cached ObjectDetector]
     Camera[Browser camera] --> RTC[WebRTC and PyAV]
     RTC --> Worker[Latest frame in batch]
-    Worker --> Live[Per-stream ObjectDetector]
+    Worker --> Live[Stream-specific inference settings]
+    Live -->|Private checkpoint| Shared
     Live --> Track[Optional ByteTrack]
     Track --> Overlay[Draw current boxes]
     Overlay --> RTC
@@ -28,6 +29,7 @@ flowchart LR
 | `app/main.py` | Configure Streamlit, register pages, render navigation and stop live processing when leaving the camera |
 | `app/components/controls.py`, `theme.py`, `visionx.css` | Shared settings, visual tokens, reusable views and responsive layout |
 | `app/components/security.py` | Validate local model names and uploads, resolve cached models and prepare spreadsheet exports |
+| `app/components/cloud_model.py` | Validate Streamlit Secrets, fetch the pinned Hub snapshot on demand and verify its digest |
 | `src/contracts.py` | Validate results, source metadata and thresholds, define errors and the detector protocol |
 | `src/detector.py` | Lazy local YOLO loading, prediction lock, result extraction and coordinate bounds |
 | `src/image_processor.py`, `video_processor.py`, `webcam.py`, `capture.py` | Pixel conversion, sampling, annotation, optional host capture and source FPS |
@@ -37,7 +39,11 @@ flowchart LR
 
 ## Model lifecycle and frame contract
 
-Image, video, snapshot and optional host capture use a cached detector keyed by the resolved weight path. Initialization is serialized. Configured views share the loaded model and its prediction lock while keeping image size and NMS IoU separate. Confidence is a call parameter. Changing a control does not rerun detection on an existing upload. Restart the app after replacing weights at the same path.
+Image, video, snapshot and optional host capture cache local detectors by resolved path. The private Hub detector is keyed by repository, filename, revision and SHA-256. The UI thread validates configuration before reuse. A per-pin lock serializes download and verification. Only a successfully initialized detector is retained. Credentials, trackers and frame processors stay out of the resource cache.
+
+Initialization is serialized. Configured views share the loaded model and its prediction lock while keeping image size and NMS IoU separate. Confidence is a call parameter. Changing a control does not rerun detection on an existing upload. Restart the app after replacing weights at the same path.
+
+The lock covers YOLO prediction, extraction of metadata and [release of per-call predictor references](security.md#predictor-memory-and-session-data) in a `finally` block. Inference timing still measures the model call alone. Annotation and ByteTrack association use the original caller-owned frame and copied detection data outside this lock. Stopping a stream or clearing history only changes that session's state.
 
 Pillow reads image orientation and supplies RGB. The image processor converts RGB to BGR once. OpenCV video and camera sources and PyAV `bgr24` already supply BGR. The detector expects an H × W × 3 array of unsigned bytes. Ultralytics handles letterboxing, normalization, inference, suppression and mapping back to the supplied image. VisionX clamps coordinates. File annotations return RGB for Streamlit, and video encoding converts those pixels back to BGR. The WebRTC path draws directly in BGR.
 
@@ -47,7 +53,7 @@ See [the validated contract](../src/contracts.py) for the full field definitions
 
 ## Live camera and isolation
 
-1. The browser requests video only. A stream owns its detector, tracker and registry generation. A background worker warms the model on a blank input without creating detections in history.
+1. The browser requests video only. Every stream owns its tracker, frame processor and registry generation. Local streams initialize their own detector. Cloud streams reuse the verified detector and serialize predictions through its lock. A background worker warms the model on a blank input without creating detections in history.
 2. The callback selects the latest frame in the batch. Older arrivals count as dropped. Preview frames during startup and configured skips have separate counters. Downscaling above the 1280-pixel long edge is independent of the YOLO input size and CSS display width.
 3. ByteTrack associates strong detections first. Remaining weaker detections above 0.10 that passed the YOLO cutoff can maintain existing tracks. New IDs use the selected threshold, initially 0.40. Empty detections advance the tracker's lost-track bookkeeping. The buffer is 30 processed frames. With tracking off, detections and boxes continue without track IDs.
 4. Annotations use the same frame as their coordinates and retain the input timestamp. The transport can hold a completed frame between callbacks. Skipped frames carry a visible indicator. Workers do not call Streamlit.

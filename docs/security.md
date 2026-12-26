@@ -1,6 +1,6 @@
 # Security and privacy
 
-VisionX is a local portfolio application. A public source repository does not make a running dashboard safe for anonymous uploads. Bind a local demo to loopback. Before remote use, provide access controls, request and resource limits, HTTPS, and an isolated processing environment.
+Bind a local demo to loopback. Before remote use, provide access controls, request and resource limits, HTTPS, and an isolated processing environment. A private model repository controls checkpoint access. The deployed dashboard needs its own access policy for uploads and inference.
 
 ## Uploaded media
 
@@ -16,7 +16,15 @@ CSV exports prefix a single quote on source names and class labels that look lik
 
 ## Model trust
 
-Use only local detection weights of known provenance. Check the distributor, version and published digest when available. Filename checks cannot establish a model's trustworthiness. The dashboard resolves names inside `models/` and rejects paths that escape it. It sets `YOLO_OFFLINE=True`, `YOLO_AUTOINSTALL=False` and `ULTRALYTICS_SAFE_LOAD=True`. These settings do not sandbox model execution. Restart after replacing a model to clear cached resources. See [model setup](../models/README.md).
+Use detection weights of known provenance. Check the distributor, version and published digest when available. The dashboard resolves local names inside `models/` and rejects paths that escape it. It sets `YOLO_OFFLINE=True`, `YOLO_AUTOINSTALL=False` and `ULTRALYTICS_SAFE_LOAD=True`. These settings do not sandbox model execution. Restart after replacing a local model to clear cached resources.
+
+The [private Hub option](../models/README.md#hugging-face-private-model-setup) accepts one pinned repository, checkpoint, revision and SHA-256. Only the server reads the scoped credential from Streamlit Secrets. The detector receives a verified filesystem path. Download failures use fixed messages and never trigger an automatic fallback. Protect the server's cache and restrict its writers. Revoking a credential does not revoke already cached weights.
+
+## Predictor memory and session data
+
+Ultralytics reuses its predictor between calls. Its last batch, results and NumPy input loader can keep the original frame alive after a stream ends. For local and cloud inference, VisionX copies the detection fields and timings it needs, then detaches the predictor's `batch`, `results`, `dataset` (including the loader's reference to `im0`) and `plotted_img` if present. The same cleanup runs when prediction or parsing raises an exception. The prediction lock covers extraction and cleanup, so the next user cannot start a prediction on that model during cleanup.
+
+The model weights remain loaded. Annotation and tracking use the caller's frame and extracted detections. Session history, crops and downloadable outputs have their own lifetimes described below. Releasing these predictor references does not guarantee erasure of copies in process memory, native allocators, transport buffers, the browser or operating-system caches.
 
 ## Cameras and sessions
 

@@ -14,20 +14,21 @@ Third parties retain their rights in software, models, trademarks, designs and m
 
 VisionX AI integrates **Ultralytics YOLO11n** for detection and **Ultralytics' ByteTrack implementation** for tracking. Ultralytics publishes the [Python package and source](https://github.com/ultralytics/ultralytics) and the [YOLO11 models](https://docs.ultralytics.com/models/yolo11/). This installation uses `ultralytics` 8.4.236 under the [upstream AGPL-3.0 terms](https://www.ultralytics.com/license). Those terms also apply to the pretrained model. The upstream package declares `AGPL-3.0` in its metadata. The project's version-only choice applies to VisionX AI's own code.
 
-The Git repository excludes the pretrained checkpoint. Obtain it separately using the [local model guide](models/README.md). Excluding the weights does not remove the licensing obligations for the software integration. The dependency graph also includes the Ultralytics profiler (`ultralytics-thop`) and platform SDK (`ultralytics-platform`). Their versions and upstream license declarations appear below.
+The Git repository excludes the pretrained checkpoint. Obtain it separately using the [model setup guide](models/README.md). Excluding the weights does not remove the licensing obligations for the software integration. The dependency graph also includes the Ultralytics profiler (`ultralytics-thop`) and platform SDK (`ultralytics-platform`). Their versions and upstream license declarations appear below.
 
 ## Python dependency inventory
 
-The Windows CPython 3.14.2 environment contained **79 distributions** reachable from [requirements.txt](requirements.txt), including testing and profiling tools. The 14 explicitly listed requirements are direct. Following installed `Requires-Dist` metadata with active environment markers and requested extras added 65 transitive distributions. A package listed at the root stays direct even if another package also requires it. For example, `torchvision` arrives through Ultralytics, while `aiortc` is explicitly listed.
+The Windows CPython 3.14.2 environment contained **85 distributions** reachable from [requirements.txt](requirements.txt), including testing and profiling tools. The 15 explicitly listed requirements are direct. Following installed `Requires-Dist` metadata with active environment markers and requested extras added 70 transitive distributions. A package listed at the root stays direct even if another package also requires it. For example, `torchvision` arrives through Ultralytics, while `aiortc` is explicitly listed.
 
 Versions describe this environment. Other installations can resolve different versions. License labels reflect installed metadata and package notices. Upstream license links follow the projects' development branches and may change. For a release, use the notices shipped with the installed versions, including any additional terms for bundled components.
 
-### Direct dependencies (14)
+### Direct dependencies (15)
 
 | Package | Version | Direct/Transitive | License | Official Repository | License URL |
 |---|---|---|---|---|---|
 | aiortc | 1.18.0 | Direct | BSD-3-Clause | [aiortc/aiortc](https://github.com/aiortc/aiortc) | [License](https://raw.githubusercontent.com/aiortc/aiortc/HEAD/LICENSE) |
 | av | 19.1.0 | Direct | BSD-3-Clause | [PyAV-Org/PyAV](https://github.com/PyAV-Org/PyAV) | [License](https://raw.githubusercontent.com/PyAV-Org/PyAV/HEAD/LICENSE.txt) |
+| huggingface-hub | 1.33.0 | Direct | Apache-2.0 | [huggingface/huggingface_hub](https://github.com/huggingface/huggingface_hub) | [License](https://raw.githubusercontent.com/huggingface/huggingface_hub/HEAD/LICENSE) |
 | lap | 0.5.14 | Direct | BSD-2-Clause | [gatagat/lap](https://github.com/gatagat/lap) | [License](https://raw.githubusercontent.com/gatagat/lap/HEAD/LICENSE) |
 | numpy | 2.5.5 | Direct | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | [numpy/numpy](https://github.com/numpy/numpy) | [License](https://raw.githubusercontent.com/numpy/numpy/HEAD/LICENSE.txt) |
 | opencv-python | 5.1.0.95 | Direct | MIT (packaging), Apache-2.0 (OpenCV) | [opencv/opencv-python](https://github.com/opencv/opencv-python) | [License](https://raw.githubusercontent.com/opencv/opencv-python/HEAD/LICENSE.txt) |
@@ -41,7 +42,7 @@ Versions describe this environment. Other installations can resolve different ve
 | torch | 2.15.0 | Direct | BSD-3-Clause core and bundled terms below | [pytorch/pytorch](https://github.com/pytorch/pytorch) | [License](https://raw.githubusercontent.com/pytorch/pytorch/main/LICENSE) |
 | ultralytics | 8.4.236 | Direct | AGPL-3.0 | [ultralytics/ultralytics](https://github.com/ultralytics/ultralytics) | [License](https://raw.githubusercontent.com/ultralytics/ultralytics/HEAD/LICENSE) |
 
-### Transitive dependencies (65)
+### Transitive dependencies (70)
 
 | Package | Version | Direct/Transitive | License | Official Repository | License URL |
 |---|---|---|---|---|---|
@@ -63,7 +64,10 @@ Versions describe this environment. Other installations can resolve different ve
 | fsspec | 2026.9.0 | Transitive | BSD-3-Clause | [fsspec/filesystem_spec](https://github.com/fsspec/filesystem_spec) | [License](https://raw.githubusercontent.com/fsspec/filesystem_spec/HEAD/LICENSE) |
 | google-crc32c | 1.9.1 | Transitive | Apache-2.0 | [googleapis/google-cloud-python](https://github.com/googleapis/google-cloud-python) | [License](https://raw.githubusercontent.com/googleapis/google-cloud-python/HEAD/packages/google-crc32c/LICENSE) |
 | h11 | 0.16.0 | Transitive | MIT | [python-hyper/h11](https://github.com/python-hyper/h11) | [License](https://raw.githubusercontent.com/python-hyper/h11/HEAD/LICENSE.txt) |
+| hf-xet | 1.8.2 | Transitive | Apache-2.0 | [huggingface/xet-core](https://github.com/huggingface/xet-core) | [License](https://raw.githubusercontent.com/huggingface/xet-core/HEAD/LICENSE) |
+| httpcore | 1.0.9 | Transitive | BSD-3-Clause | [encode/httpcore](https://github.com/encode/httpcore) | [License](https://raw.githubusercontent.com/encode/httpcore/HEAD/LICENSE.md) |
 | httpcore2 | 2.18.1 | Transitive | BSD-3-Clause | [pydantic/httpx2](https://github.com/pydantic/httpx2) | [License](https://raw.githubusercontent.com/pydantic/httpx2/HEAD/src/httpcore2/LICENSE.md) |
+| httpx | 0.29.0 | Transitive | BSD-3-Clause | [encode/httpx](https://github.com/encode/httpx) | [License](https://raw.githubusercontent.com/encode/httpx/HEAD/LICENSE.md) |
 | httpx2 | 2.18.1 | Transitive | BSD-3-Clause | [pydantic/httpx2](https://github.com/pydantic/httpx2) | [License](https://raw.githubusercontent.com/pydantic/httpx2/HEAD/LICENSE.md) |
 | idna | 3.22 | Transitive | BSD-3-Clause | [kjd/idna](https://github.com/kjd/idna) | [License](https://raw.githubusercontent.com/kjd/idna/HEAD/LICENSE.md) |
 | ifaddr | 0.2.0 | Transitive | MIT | [pydron/ifaddr](https://github.com/pydron/ifaddr) | [License](https://raw.githubusercontent.com/pydron/ifaddr/HEAD/LICENSE.txt) |
@@ -94,6 +98,7 @@ Versions describe this environment. Other installations can resolve different ve
 | pyparsing | 3.3.3 | Transitive | MIT | [pyparsing/pyparsing](https://github.com/pyparsing/pyparsing) | [License](https://raw.githubusercontent.com/pyparsing/pyparsing/HEAD/LICENSE) |
 | python-dateutil | 4.0.0 | Transitive | BSD-3-Clause and Apache-2.0 by contribution | [dateutil/dateutil](https://github.com/dateutil/dateutil) | [License](https://raw.githubusercontent.com/dateutil/dateutil/HEAD/LICENSE) |
 | python-multipart | 0.0.34 | Transitive | Apache-2.0 | [Kludex/python-multipart](https://github.com/Kludex/python-multipart) | [License](https://raw.githubusercontent.com/Kludex/python-multipart/HEAD/LICENSE.txt) |
+| pyyaml | 6.0.5 | Transitive | MIT | [yaml/pyyaml](https://github.com/yaml/pyyaml) | [License](https://raw.githubusercontent.com/yaml/pyyaml/HEAD/LICENSE) |
 | referencing | 0.37.0 | Transitive | MIT | [python-jsonschema/referencing](https://github.com/python-jsonschema/referencing) | [License](https://raw.githubusercontent.com/python-jsonschema/referencing/HEAD/COPYING) |
 | requests | 2.34.2 | Transitive | Apache-2.0 | [psf/requests](https://github.com/psf/requests) | [License](https://raw.githubusercontent.com/psf/requests/HEAD/LICENSE) |
 | rpds-py | 2026.9.1 | Transitive | MIT | [crate-py/rpds](https://github.com/crate-py/rpds) | [License](https://raw.githubusercontent.com/crate-py/rpds/HEAD/LICENSE) |
@@ -101,6 +106,7 @@ Versions describe this environment. Other installations can resolve different ve
 | starlette | 1.10.0 | Transitive | BSD-3-Clause | [Kludex/starlette](https://github.com/Kludex/starlette) | [License](https://raw.githubusercontent.com/Kludex/starlette/HEAD/LICENSE.md) |
 | sympy | 1.14.0 | Transitive | BSD-3-Clause | [sympy/sympy](https://github.com/sympy/sympy) | [License](https://raw.githubusercontent.com/sympy/sympy/HEAD/LICENSE) |
 | torchvision | 0.29.2 | Transitive | BSD-3-Clause | [pytorch/vision](https://github.com/pytorch/vision) | [License](https://raw.githubusercontent.com/pytorch/vision/HEAD/LICENSE) |
+| tqdm | 4.70.2 | Transitive | MPL-2.0 AND MIT | [tqdm/tqdm](https://github.com/tqdm/tqdm) | [License](https://raw.githubusercontent.com/tqdm/tqdm/HEAD/LICENCE) |
 | truststore | 0.10.5 | Transitive | MIT | [sethmlarson/truststore](https://github.com/sethmlarson/truststore) | [License](https://raw.githubusercontent.com/sethmlarson/truststore/HEAD/LICENSE) |
 | typing-extensions | 4.16.0 | Transitive | PSF-2.0 | [python/typing_extensions](https://github.com/python/typing_extensions) | [License](https://raw.githubusercontent.com/python/typing_extensions/HEAD/LICENSE) |
 | tzdata | 2026.6 | Transitive | Apache-2.0 | [python/tzdata](https://github.com/python/tzdata) | [License](https://raw.githubusercontent.com/python/tzdata/HEAD/LICENSE) |
