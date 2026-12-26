@@ -2,7 +2,7 @@
 
 **Real-Time Object Detection & Analytics Platform**
 
-[Installation](#installation) · [Screenshots](#application-screenshots) · [Benchmark](#performance-benchmark) · [Demo guide](docs/demo.md) · [License](#license-and-acknowledgments)
+[Live App](https://visionx-ai.streamlit.app/) · [Installation](#installation) · [Screenshots](#application-screenshots) · [Benchmark](#performance-benchmark) · [Demo guide](docs/demo.md) · [License](#license-and-acknowledgments)
 
 ## Project Overview
 
